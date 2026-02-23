@@ -12,6 +12,9 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.CraftingContainer;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
@@ -34,16 +37,30 @@ public class TransferVoucherItem extends Item {
         super(props);
     }
 
+    private static final String TAG_ENHANCED = "Enhanced";
+
+    public static boolean isEnhanced(ItemStack stack) {
+        CompoundTag tag = stack.getTag();
+        return tag != null && tag.getBoolean(TAG_ENHANCED);
+    }
+
+    public static void setEnhanced(ItemStack stack) {
+        stack.getOrCreateTag().putBoolean(TAG_ENHANCED, true);
+    }
+
     @Override
     public InteractionResult useOn(UseOnContext context) {
         Player player = context.getPlayer();
         if (player == null || context.getLevel().isClientSide) return InteractionResult.PASS;
 
         ItemStack stack = context.getItemInHand();
-
+        CompoundTag tag = stack.getOrCreateTag();
         if (!player.isShiftKeyDown()) {
+            if (tag.contains("RecordedDim")) {
+                player.sendSystemMessage(Component.literal("§c此传送券已被记录，如需更改记录位置请按Shift左键取消当前记录。"));
+                return InteractionResult.PASS;
+            }
             var pos = context.getClickedPos().relative(context.getClickedFace());
-            CompoundTag tag = stack.getOrCreateTag();
             tag.putDouble(TAG_X, pos.getX() + 0.5);
             tag.putDouble(TAG_Y, pos.getY());
             tag.putDouble(TAG_Z, pos.getZ() + 0.5);
@@ -157,7 +174,32 @@ public class TransferVoucherItem extends Item {
             tooltip.add(Component.literal("右键方块记录传送位置")
                     .withStyle(ChatFormatting.GRAY));
         }
+        if (isEnhanced(stack)) {
+            tooltip.add(Component.literal("☠ 死亡时自动传送回记录点")
+                    .withStyle(ChatFormatting.LIGHT_PURPLE));
+            tooltip.add(Component.literal("※ 传送后物品消耗")
+                    .withStyle(ChatFormatting.DARK_GRAY));
+        }
     }
+
+    @Override
+    public void onCraftedBy(ItemStack stack, Level level, Player player) {
+        if (level.isClientSide || isEnhanced(stack)) return;
+        AbstractContainerMenu menu = player.containerMenu;
+        Slot voucherSlot = menu.slots.stream()
+                .filter(slot -> slot.container instanceof CraftingContainer)
+                .filter(slot -> slot.getItem().getItem() instanceof TransferVoucherItem)
+                .findFirst()
+                .orElse(null);
+
+        if (voucherSlot == null) return;
+        ItemStack ingredient = voucherSlot.getItem();
+        if (ingredient.hasTag()) {
+            stack.setTag(ingredient.getTag().copy());
+        }
+        setEnhanced(stack);
+    }
+
     @Override
     public boolean onEntitySwing(ItemStack stack, LivingEntity entity) {
         if (entity instanceof Player player && player.isShiftKeyDown() && !entity.level().isClientSide) {

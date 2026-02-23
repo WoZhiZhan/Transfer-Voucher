@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    { "item": "transfer_voucher:transfer_voucher" },
+    { "item": "minecraft:totem_of_undying" }
+  ],
+  "result": {
+    "item": "transfer_voucher:transfer_voucher",
+    "count": 1
+  }
+}
